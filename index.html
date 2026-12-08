@@ -2,27 +2,260 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fullscreen Wrapper</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Neon Drift Racer</title>
   <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
-      margin: 0;
-      padding: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #000;
+      background: #090d16;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #fff;
+      touch-action: none;
     }
-    iframe {
-      position: fixed;
-      inset: 0;
+    canvas {
+      display: block;
       width: 100%;
       height: 100%;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      font-weight: 700;
+      font-size: 16px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+    }
+    .pill {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 8px 14px;
+      border-radius: 999px;
+    }
+    #fs-btn {
+      pointer-events: auto;
+      background: #0284c7;
+      color: #fff;
       border: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 22, 0.85);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+      padding: 20px;
+    }
+    #overlay h1 { font-size: 36px; color: #38bdf8; }
+    #overlay p { color: #cbd5e1; max-width: 360px; line-height: 1.5; }
+    #start-btn {
+      background: #22c55e;
+      color: #052e16;
+      border: none;
+      padding: 12px 28px;
+      border-radius: 999px;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
     }
   </style>
 </head>
 <body>
-  <iframe src="https://nitro.car" allow="fullscreen; gamepad; autoplay" allowfullscreen></iframe>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="pill">Score: <span id="score">0</span> | Nitro: <span id="nitro">100</span>%</div>
+    <button id="fs-btn" type="button">Fullscreen</button>
+  </div>
+
+  <div id="overlay">
+    <h1>NEON DRIFT</h1>
+    <p>Steer with <b>Left / Right Arrows</b> (or tap left/right side of screen). Hold <b>Space</b> (or two fingers) for Nitro Boost.</p>
+    <button id="start-btn" type="button">Start Race</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const nitroEl = document.getElementById("nitro");
+    const overlay = document.getElementById("overlay");
+    const startBtn = document.getElementById("start-btn");
+    const fsBtn = document.getElementById("fs-btn");
+
+    let w, h, roadW, roadX;
+    function resize() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+      roadW = Math.min(w * 0.82, 460);
+      roadX = (w - roadW) / 2;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    fsBtn.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    const keys = { left: false, right: false, boost: false };
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d") keys.right = true;
+      if (e.code === "Space" || e.key === "ArrowUp") keys.boost = true;
+    });
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d") keys.right = false;
+      if (e.code === "Space" || e.key === "ArrowUp") keys.boost = false;
+    });
+
+    function updateTouches(e) {
+      keys.left = false;
+      keys.right = false;
+      keys.boost = e.touches.length >= 2;
+      for (const t of e.touches) {
+        if (t.clientX < w / 2) keys.left = true;
+        else keys.right = true;
+      }
+    }
+    canvas.addEventListener("touchstart", updateTouches);
+    canvas.addEventListener("touchmove", updateTouches);
+    canvas.addEventListener("touchend", updateTouches);
+
+    let running = false;
+    let score = 0;
+    let nitro = 100;
+    let stripeOffset = 0;
+    let obstacles = [];
+    let spawnTimer = 0;
+    const car = { x: 0, y: 0, w: 38, h: 68, speed: 6 };
+
+    function resetGame() {
+      score = 0;
+      nitro = 100;
+      obstacles = [];
+      spawnTimer = 0;
+      car.x = w / 2 - car.w / 2;
+      car.y = h - car.h - 36;
+      running = true;
+      overlay.style.display = "none";
+      requestAnimationFrame(loop);
+    }
+    startBtn.addEventListener("click", resetGame);
+
+    function drawCar(x, y, width, height, color, accent) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, width, height, 8);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(x + 6, y + 14, width - 12, 16);
+      ctx.fillRect(x + 6, y + height - 22, width - 12, 10);
+    }
+
+    function loop() {
+      if (!running) return;
+
+      const boosting = keys.boost && nitro > 1;
+      const baseSpeed = boosting ? 12 : 6.5;
+      if (boosting) nitro = Math.max(0, nitro - 0.6);
+      else nitro = Math.min(100, nitro + 0.15);
+
+      if (keys.left) car.x -= car.speed;
+      if (keys.right) car.x += car.speed;
+      car.x = Math.max(roadX + 8, Math.min(roadX + roadW - car.w - 8, car.x));
+
+      score += boosting ? 0.35 : 0.15;
+      scoreEl.textContent = Math.floor(score);
+      nitroEl.textContent = Math.floor(nitro);
+
+      // Background & Road
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(roadX, 0, roadW, h);
+
+      // Side neon rails
+      ctx.fillStyle = boosting ? "#f43f5e" : "#38bdf8";
+      ctx.fillRect(roadX - 5, 0, 5, h);
+      ctx.fillRect(roadX + roadW, 0, 5, h);
+
+      // Lane stripes
+      stripeOffset = (stripeOffset + baseSpeed) % 60;
+      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      for (let y = -60 + stripeOffset; y < h; y += 60) {
+        ctx.fillRect(roadX + roadW / 3 - 3, y, 6, 32);
+        ctx.fillRect(roadX + (roadW * 2) / 3 - 3, y, 6, 32);
+      }
+
+      // Spawn & update traffic
+      spawnTimer += baseSpeed;
+      if (spawnTimer > 190) {
+        spawnTimer = 0;
+        const laneW = (roadW - 24) / 3;
+        const lane = Math.floor(Math.random() * 3);
+        obstacles.push({
+          x: roadX + 12 + lane * laneW + (laneW - 38) / 2,
+          y: -80,
+          w: 38,
+          h: 68,
+          speed: baseSpeed * 0.65
+        });
+      }
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i];
+        o.y += o.speed;
+        drawCar(o.x, o.y, o.w, o.h, "#ef4444", "#7f1d1d");
+
+        if (
+          car.x < o.x + o.w - 4 &&
+          car.x + car.w - 4 > o.x &&
+          car.y < o.y + o.h - 4 &&
+          car.y + car.h - 4 > o.y
+        ) {
+          running = false;
+          overlay.querySelector("h1").textContent = "CRASHED!";
+          overlay.querySelector("p").textContent = `Final Score: ${Math.floor(score)}`;
+          startBtn.textContent = "Race Again";
+          overlay.style.display = "flex";
+        }
+        if (o.y > h + 90) obstacles.splice(i, 1);
+      }
+
+      // Player car + nitro flame
+      if (boosting) {
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.moveTo(car.x + 10, car.y + car.h);
+        ctx.lineTo(car.x + car.w / 2, car.y + car.h + 22 + Math.random() * 10);
+        ctx.lineTo(car.x + car.w - 10, car.y + car.h);
+        ctx.fill();
+      }
+      drawCar(car.x, car.y, car.w, car.h, "#38bdf8", "#0f172a");
+
+      requestAnimationFrame(loop);
+    }
+  </script>
 </body>
 </html>
