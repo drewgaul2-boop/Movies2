@@ -4,7 +4,7 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const TARGET_URL = 'hoone.net';
+const TARGET_URL = 'https://hoone.net';
 
 app.use(
   '/',
