@@ -1,95 +1,57 @@
-from pathlib import Path
-
-out = Path("game")
-out.mkdir(exist_ok=True)
-
-(out / "index.html").write_text("""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Nitro Striker</title>
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <canvas id="c"></canvas>
-  <div id="hud">
-    <span>SCORE: <strong id="score">0</strong></span>
-    <span>NITRO: <strong id="nitro">100</strong>%</span>
-  </div>
-  <script src="./game.js"></script>
-</body>
-</html>
-""", encoding="utf-8")
-
-(out / "style.css").write_text("""* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #070c18; color: #f8fafc; font-family: system-ui, sans-serif; }
-canvas { display: block; width: 100%; height: 100%; }
-#hud { position: fixed; top: 12px; left: 12px; display: flex; gap: 16px; background: rgba(15,23,42,0.85); padding: 8px 14px; border-radius: 999px; font-weight: 700; }
-""", encoding="utf-8")
-
-(out / "game.js").write_text("""const canvas = document.getElementById("c");
-const ctx = canvas.getContext("2d");
-const scoreEl = document.getElementById("score");
-const nitroEl = document.getElementById("nitro");
-
-let w, h, score = 0, nitro = 100;
-function resize() { w = canvas.width = innerWidth; h = canvas.height = innerHeight; }
-addEventListener("resize", resize);
-resize();
-
-const car = { x: 200, y: 200, vx: 0, vy: 0, angle: 0 };
-const ball = { x: 500, y: 300, vx: 0, vy: 0, r: 18 };
-const keys = {};
-addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
-addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
-
-function loop() {
-  const boost = (keys[" "] || keys["shift"]) && nitro > 1;
-  nitro = boost ? Math.max(0, nitro - 0.7) : Math.min(100, nitro + 0.15);
-
-  const turn = (keys["a"] || keys["arrowleft"] ? -1 : 0) + (keys["d"] || keys["arrowright"] ? 1 : 0);
-  const thrust = (keys["w"] || keys["arrowup"] ? 0.35 : 0) + (boost ? 0.3 : 0);
-  car.angle += turn * 0.065;
-  car.vx = (car.vx + Math.cos(car.angle) * thrust) * 0.96;
-  car.vy = (car.vy + Math.sin(car.angle) * thrust) * 0.96;
-  car.x = Math.max(20, Math.min(w - 20, car.x + car.vx));
-  car.y = Math.max(20, Math.min(h - 20, car.y + car.vy));
-
-  const dx = ball.x - car.x, dy = ball.y - car.y, dist = Math.hypot(dx, dy);
-  if (dist > 0 && dist < ball.r + 20) {
-    const kick = boost ? 9 : 5.5;
-    ball.vx = (dx / dist) * kick + car.vx * 0.4;
-    ball.vy = (dy / dist) * kick + car.vy * 0.4;
-    score += 1;
-    scoreEl.textContent = String(score);
-  }
-
-  ball.x += ball.vx; ball.y += ball.vy;
-  ball.vx *= 0.99; ball.vy *= 0.99;
-  if (ball.x < ball.r || ball.x > w - ball.r) ball.vx *= -0.85;
-  if (ball.y < ball.r || ball.y > h - ball.r) ball.vy *= -0.85;
-
-  nitroEl.textContent = String(Math.floor(nitro));
-  ctx.fillStyle = "#111c30";
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.save();
-  ctx.translate(car.x, car.y);
-  ctx.rotate(car.angle);
-  ctx.fillStyle = boost ? "#f97316" : "#38bdf8";
-  ctx.fillRect(-18, -11, 36, 22);
-  ctx.restore();
-
-  ctx.beginPath();
-  ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-  ctx.fillStyle = "#f8fafc";
-  ctx.fill();
-
-  requestAnimationFrame(loop);
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000"><title>nitro.car</title><style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font:14px system-ui,sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
+#bar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translate(-50%,-80px);z-index:5;display:flex;gap:6px;align-items:center;padding:6px;border-radius:14px;background:rgba(20,20,20,.8);backdrop-filter:blur(6px);opacity:0;transition:opacity .2s,transform .2s}
+#bar.on{opacity:1;transform:translate(-50%,0)}
+#bar a,#bar button{all:unset;cursor:pointer;color:#fff;padding:7px 12px;border-radius:9px;background:rgba(255,255,255,.12);font:13px system-ui,sans-serif}
+#bar a:hover,#bar button:hover{background:rgba(255,255,255,.24)}
+#bar .t{color:#bbb;padding:0 8px;max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#note{display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;max-width:90vw;padding:8px 14px;border-radius:12px;background:rgba(160,30,30,.92);color:#fff;font:13px system-ui,sans-serif;text-align:center}
+#load{position:fixed;inset:0;display:grid;place-content:center;gap:6px;text-align:center;color:#ddd;z-index:3;pointer-events:none}
+</style></head><body>
+<iframe id="game" data-src="/" data-host="nitro.car" allow="fullscreen *; autoplay *; gamepad *; accelerometer *; gyroscope *; clipboard-write *; encrypted-media *; picture-in-picture *; cross-origin-isolated *" allowfullscreen></iframe>
+<div id="bar"><a href="/__g/">Library</a><span class="t">nitro.car</span><button id="rl" type="button">Reload</button><button id="fs" type="button">Fullscreen</button></div>
+<div id="load"><div>Loading nitro.car</div><small></small></div>
+<div id="note"></div>
+<script>(function(){
+var f=document.getElementById("game"),bar=document.getElementById("bar"),ld=document.getElementById("load"),nt=document.getElementById("note"),t,slow,started=false,go,tries=0,checked=false;
+function note(m){nt.textContent=m;nt.style.display=m?"block":"none"}
+function sameSite(a,b){return a===b||a.slice(-b.length-1)==="."+b||b.slice(-a.length-1)==="."+a}
+function check(){
+ var want=(f.getAttribute("data-host")||"").toLowerCase(),h="";
+ if(!want){checked=true;return}
+ try{var r=f.contentWindow.__gReal;if(r)h=new URL(r).hostname.toLowerCase()}catch(e){checked=true;return}
+ if(h&&sameSite(h,want)){checked=true;return}
+ if(tries<1){tries++;var u=(f.getAttribute("data-src")||"/").split("#");u[0]+=(u[0].indexOf("?")>-1?"&":"?")+"__g_nocache="+Date.now();f.src=u.join("#");return}
+ checked=true;
+ note("This shows "+(h||"an unknown page")+" but you opened "+want+". Open the Library, then Check and Reset.");
 }
-loop();
-""", encoding="utf-8")
-
-print("Created files in ./game/")
-""", encoding="utf-8")
+function show(){bar.classList.add("on");clearTimeout(t);t=setTimeout(function(){bar.classList.remove("on")},2500)}
+document.addEventListener("mousemove",function(e){if(e.clientY<64)show()});
+document.addEventListener("touchstart",function(e){if(e.touches[0]&&e.touches[0].clientY<64)show()},{passive:true});
+bar.addEventListener("mouseenter",function(){clearTimeout(t);bar.classList.add("on")});
+function fsEl(){return document.fullscreenElement||document.webkitFullscreenElement}
+function toggle(){
+ var d=document.documentElement;
+ if(fsEl()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}
+ else{var r=d.requestFullscreen||d.webkitRequestFullscreen;
+  if(r){var p=r.call(d);if(p&&p.catch)p.catch(function(){})}
+  else{alert("This browser cannot fullscreen a page. On iPhone: tap Share, then Add to Home Screen, and open it from there.")}}
+ setTimeout(function(){try{f.focus()}catch(e){}},50);
+}
+document.getElementById("fs").onclick=toggle;
+document.getElementById("rl").onclick=function(){try{f.contentWindow.location.reload()}catch(e){f.src=f.src}};
+f.addEventListener("load",function(){if(!started)return;clearTimeout(slow);if(ld)ld.remove();ld=null;try{f.focus();f.contentWindow.focus()}catch(e){}if(!checked)check()});
+slow=setTimeout(function(){if(ld)ld.querySelector("small").textContent="Still loading. Some games take a while. You can try Reload."},12000);
+show();
+go=function(){if(started)return;started=true;f.src=f.getAttribute("data-src")};
+try{
+ if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations){
+  navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}).then(go,go);
+  setTimeout(go,1500);
+ }else{go()}
+}catch(e){go()}
+})();</script></body></html>
