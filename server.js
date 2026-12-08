@@ -4,7 +4,7 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const TARGET_URL = 'https://nitro.car';
+const TARGET_URL = 'hoone.net';
 
 app.use(
   '/',
